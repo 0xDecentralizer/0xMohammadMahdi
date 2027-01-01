@@ -11,6 +11,7 @@ import { ChapterNav } from './ui/ChapterNav';
 import { ExtinguishRitual } from './ui/ExtinguishRitual';
 import { ShareFooter } from './ui/ShareFooter';
 import { initScrollMotion } from './ui/ScrollMotion';
+import { initThemeToggle } from './lib/theme';
 
 function hydrateArticle(): ReturnType<typeof parseGuide> {
   const guide = parseGuide();
@@ -79,6 +80,7 @@ function bootstrap(): void {
 
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
   const scene = new CigaretteScene(canvas);
+  initThemeToggle('theme-toggle', (mode) => scene.setTheme(mode === 'light'));
 
   const chapterNav = new ChapterNav({
     chapters: guide.chapters,

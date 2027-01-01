@@ -59,6 +59,7 @@ export class CigaretteScene {
     uWindX: { value: number };
     uEmberWarmth: { value: number };
     uSeed: { value: number };
+    uLightTheme: { value: number };
   }> = [];
 
   private readonly particleUniforms: {
@@ -68,6 +69,7 @@ export class CigaretteScene {
     uBurst: { value: number };
     uExtinguished: { value: number };
     uWindX: { value: number };
+    uLightTheme: { value: number };
   };
 
   private readonly tipWorldPos = new THREE.Vector3();
@@ -106,9 +108,17 @@ export class CigaretteScene {
   private extinguished = 0;
   private burst = 0;
 
+  private targetLightTheme = 0;
+  private lightTheme = 0;
+  private ambientLightRef: THREE.AmbientLight | null = null;
+  private particleMatRef: THREE.ShaderMaterial | null = null;
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const startsLight = document.documentElement.getAttribute('data-theme') === 'light';
+    this.targetLightTheme = startsLight ? 1 : 0;
+    this.lightTheme = this.targetLightTheme;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
@@ -134,6 +144,7 @@ export class CigaretteScene {
       uBurst: { value: 0 },
       uExtinguished: { value: 0 },
       uWindX: { value: 0 },
+      uLightTheme: { value: this.lightTheme },
     };
 
     try {
@@ -161,7 +172,8 @@ export class CigaretteScene {
     this.textures = createProceduralTextures(maxAnisotropy);
 
     // Studio lighting: understated cool key & rim framing a moody dark silhouette
-    const ambient = new THREE.AmbientLight(0x2d2b30, 0.72);
+    const ambient = new THREE.AmbientLight(0x2d2b30, this.lightTheme > 0.5 ? 1.15 : 0.72);
+    this.ambientLightRef = ambient;
     this.scene.add(ambient);
 
     const keyLight = new THREE.DirectionalLight(0xdce3ee, 1.35);
@@ -402,6 +414,7 @@ export class CigaretteScene {
         uWindX: { value: 0 },
         uEmberWarmth: { value: 1.0 },
         uSeed: { value: cfg.seed },
+        uLightTheme: { value: this.lightTheme },
       };
 
       const mat = new THREE.ShaderMaterial({
@@ -456,11 +469,20 @@ export class CigaretteScene {
       uniforms: this.particleUniforms,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: this.lightTheme > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
+    this.particleMatRef = mat;
 
     const points = new THREE.Points(geo, mat);
     this.smokeAnchor.add(points);
+  }
+
+  public setTheme(isLight: boolean): void {
+    this.targetLightTheme = isLight ? 1 : 0;
+    if (this.particleMatRef) {
+      this.particleMatRef.blending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+      this.particleMatRef.needsUpdate = true;
+    }
   }
 
   public setTargetState(partial: Partial<CigaretteTargetState>): void {
@@ -558,6 +580,7 @@ export class CigaretteScene {
     this.hold = lerp(this.hold, this.targetHold, 1 - Math.exp(-dt * 7.5));
     this.extinguished = lerp(this.extinguished, this.targetExtinguished, 1 - Math.exp(-dt * 2.0));
     this.burst = lerp(this.burst, 0, 1 - Math.exp(-dt * 1.4));
+    this.lightTheme = lerp(this.lightTheme, this.targetLightTheme, this.reducedMotion ? 1 : 1 - Math.exp(-dt * 4.2));
 
     this.applyRigTransforms(this.elapsedTime);
   }
@@ -601,12 +624,16 @@ export class CigaretteScene {
     this.emberUniforms.uHoldBoost.value = this.hold * alive;
     this.emberUniforms.uExtinguished.value = this.extinguished;
 
-    const haloOpacity = Math.min(1.0, (0.64 * pulse + holdFlare * 0.34) * alive);
+    const haloScale = lerp(1.0, 0.42, this.lightTheme);
+    const haloOpacity = Math.min(1.0, (0.64 * pulse + holdFlare * 0.34) * alive * haloScale);
     (this.emberHalo.material as THREE.SpriteMaterial).opacity = haloOpacity;
     const haloSize = 1.05 + pulse * 0.18 + this.hold * 0.45;
     this.emberHalo.scale.set(haloSize, haloSize, 1);
 
     this.emberLight.intensity = (2.6 * pulse + holdFlare * 2.8) * alive;
+    if (this.ambientLightRef) {
+      this.ambientLightRef.intensity = lerp(0.72, 1.18, this.lightTheme);
+    }
 
     // Volumetric smoke uniforms (fades cleanly to zero when extinguished)
     const effectiveSmoke =
@@ -617,7 +644,10 @@ export class CigaretteScene {
       uniforms.uSmokeAlpha.value = Math.max(0, effectiveSmoke);
       uniforms.uWindX.value = windX;
       uniforms.uEmberWarmth.value = alive * (0.8 + this.hold * 0.6);
+      uniforms.uLightTheme.value = this.lightTheme;
     }
+
+    this.particleUniforms.uLightTheme.value = this.lightTheme;
 
     // Floating ash & spark particles
     this.particleUniforms.uTime.value = time;

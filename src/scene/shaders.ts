@@ -122,6 +122,7 @@ export const smokeFragmentShader = /* glsl */ `
   uniform float uWindX;
   uniform float uEmberWarmth;
   uniform float uSeed;
+  uniform float uLightTheme;
 
   varying vec2 vUv;
 
@@ -179,10 +180,15 @@ export const smokeFragmentShader = /* glsl */ `
     float density = smoothstep(0.28, 0.80, wisp * 0.92 + (1.0 - h) * 0.18);
     float alpha = density * radialFade * edgeX * fadeBottom * fadeTop * uSmokeAlpha;
     alpha *= mix(0.68, 0.30, h);
+    alpha *= mix(1.0, 0.62, uLightTheme);
 
-    // Subtle warm ember bounce at base fading into cool silver-mist smoke
-    vec3 coolMist = vec3(0.81, 0.79, 0.76);
-    vec3 warmBounce = vec3(0.95, 0.56, 0.31);
+    // Dark: silver mist + warm ember bounce; Light: delicate ink-wash sepia smoke
+    vec3 coolMistDark = vec3(0.81, 0.79, 0.76);
+    vec3 coolMistLight = vec3(0.34, 0.31, 0.28);
+    vec3 warmBounceDark = vec3(0.95, 0.56, 0.31);
+    vec3 warmBounceLight = vec3(0.68, 0.31, 0.17);
+    vec3 coolMist = mix(coolMistDark, coolMistLight, uLightTheme);
+    vec3 warmBounce = mix(warmBounceDark, warmBounceLight, uLightTheme);
     float warmMask = (1.0 - smoothstep(0.0, 0.22, h)) * uEmberWarmth;
     vec3 smokeCol = mix(coolMist, warmBounce, warmMask * 0.48);
 
@@ -240,6 +246,8 @@ export const particleVertexShader = /* glsl */ `
 export const particleFragmentShader = /* glsl */ `
   precision highp float;
 
+  uniform float uLightTheme;
+
   varying float vKind;
   varying float vAlpha;
 
@@ -248,10 +256,15 @@ export const particleFragmentShader = /* glsl */ `
     if (dist > 0.5) discard;
     float soft = pow(1.0 - dist * 2.0, 2.0);
 
-    vec3 ashColor = vec3(0.76, 0.73, 0.69);
-    vec3 sparkColor = vec3(1.0, 0.58, 0.24);
+    vec3 ashColorDark = vec3(0.76, 0.73, 0.69);
+    vec3 ashColorLight = vec3(0.32, 0.29, 0.26);
+    vec3 sparkColorDark = vec3(1.0, 0.58, 0.24);
+    vec3 sparkColorLight = vec3(0.84, 0.30, 0.10);
+    vec3 ashColor = mix(ashColorDark, ashColorLight, uLightTheme);
+    vec3 sparkColor = mix(sparkColorDark, sparkColorLight, uLightTheme);
     vec3 col = mix(ashColor, sparkColor, step(0.5, vKind));
     float baseAlpha = mix(0.28, 0.88, step(0.5, vKind));
+    baseAlpha *= mix(1.0, 0.65, uLightTheme);
 
     gl_FragColor = vec4(col, soft * vAlpha * baseAlpha);
   }
